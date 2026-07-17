@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>اشتراک‌گذاری صفحه</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, 'Segoe UI', Tahoma, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #1e293b;
+    border-radius: 16px;
+    padding: 32px;
+    max-width: 480px;
+    width: 100%;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+  }
+  h1 { font-size: 20px; margin-top: 0; }
+  p.desc { color: #94a3b8; line-height: 1.7; }
+  .room-code {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 14px;
+    font-size: 24px;
+    letter-spacing: 4px;
+    text-align: center;
+    font-weight: bold;
+    color: #38bdf8;
+    margin: 16px 0;
+  }
+  .link-box {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 12px;
+    word-break: break-all;
+    font-size: 13px;
+    color: #94a3b8;
+    margin-bottom: 12px;
+  }
+  button {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: none;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+  .btn-primary { background: #38bdf8; color: #0f172a; }
+  .btn-accept { background: #22c55e; color: white; }
+  .btn-reject { background: #334155; color: #e2e8f0; }
+  .btn-copy { background: #334155; color: #e2e8f0; font-size: 13px; padding: 10px; }
+  video {
+    width: 100%;
+    border-radius: 10px;
+    background: black;
+    margin-top: 16px;
+  }
+  .status { font-size: 13px; color: #64748b; margin-top: 10px; text-align: center; }
+  .badge {
+    display: inline-block;
+    background: #22c55e22;
+    color: #22c55e;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+  .consent-box {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px;
+    margin: 16px 0;
+  }
+</style>
+</head>
+<body>
+<div class="card" id="app"></div>
+
+<script>
+const app = document.getElementById('app');
+const params = new URLSearchParams(location.search);
+const roomParam = params.get('room');
+
+function randomRoom() {
+  return Math.floor(1000 + Math.random() * 9000).toString();
+}
+
+// ---------- حالت ناظر (لپ‌تاپ) ----------
+function renderViewer() {
+  const room = randomRoom();
+  const targetPeerId = 'device-' + room;
+  const shareLink = location.origin + location.pathname + '?room=' + room;
+
+  app.innerHTML = `
+    <span class="badge">حالت ناظر</span>
+    <h1>کد اتصال گوشی</h1>
+    <p class="desc">لینک زیر رو یک‌بار برای گوشی تستی بفرست تا اجازه بده. بعد از اون، هر وقت خواستی تصویر زنده رو ببینی، فقط دکمه «مشاهده زنده» رو بزن — نیازی به هماهنگی دوباره با گوشی نیست (تا وقتی تب مرورگر گوشی باز و اشتراک‌گذاری فعال باشه).</p>
+    <div class="link-box" id="linkBox">${shareLink}</div>
+    <button class="btn-copy" id="copyBtn">کپی لینک</button>
+    <button class="btn-primary" id="connectBtn">مشاهده زنده</button>
+    <div class="status" id="status">آماده اتصال</div>
+    <video id="remoteVideo" autoplay playsinline style="display:none"></video>
+  `;
+
+  document.getElementById('copyBtn').onclick = () => {
+    navigator.clipboard.writeText(shareLink);
+    document.getElementById('copyBtn').textContent = 'کپی شد ✓';
+  };
+
+  const statusEl = document.getElementById('status');
+
+  document.getElementById('connectBtn').onclick = () => {
+    statusEl.textContent = 'در حال اتصال به گوشی...';
+    const myPeer = new Peer('viewer-' + randomRoom());
+
+    myPeer.on('open', () => {
+      const call = myPeer.call(targetPeerId, new MediaStream()); // تماس بدون ارسال استریم، فقط برای دریافت
+
+      call.on('stream', remoteStream => {
+        const video = document.getElementById('remoteVideo');
+        video.srcObject = remoteStream;
+        video.style.display = 'block';
+        statusEl.textContent = 'متصل — پخش زنده';
+      });
+
+      call.on('close', () => {
+        statusEl.textContent = 'اتصال قطع شد — دوباره «مشاهده زنده» رو بزن';
+        document.getElementById('remoteVideo').style.display = 'none';
+      });
+
+      call.on('error', () => {
+        statusEl.textContent = 'اتصال برقرار نشد — گوشی احتمالاً آفلاینه یا هنوز اجازه نداده';
+      });
+    });
+
+    myPeer.on('error', err => {
+      if (err.type === 'peer-unavailable') {
+        statusEl.textContent = 'گوشی الان آنلاین نیست یا هنوز اجازه نداده';
+      } else {
+        statusEl.textContent = 'خطا: ' + err.type;
+      }
+    });
+  };
+}
+
+// ---------- حالت درخواست اجازه (گوشی) ----------
+function renderConsent(room) {
+  app.innerHTML = `
+    <h1>درخواست اشتراک‌گذاری صفحه</h1>
+    <div class="consent-box">
+      <p class="desc" style="margin:0">
+        یک نفر درخواست کرده صفحه گوشی شما به‌صورت زنده روی دستگاه او نمایش داده شود.
+        در صورت موافقت، مرورگر از شما می‌خواهد صفحه یا برنامه‌ای که می‌خواهید به اشتراک بگذارید را انتخاب کنید.
+        هر لحظه می‌توانید اشتراک‌گذاری را متوقف کنید.
+      </p>
+    </div>
+    <button class="btn-accept" id="acceptBtn">موافقم، صفحه‌ام را به اشتراک بگذار</button>
+    <button class="btn-reject" id="rejectBtn">رد می‌کنم</button>
+    <div class="status" id="status"></div>
+  `;
+
+  document.getElementById('rejectBtn').onclick = () => {
+    app.innerHTML = '<h1>درخواست رد شد</h1><p class="desc">می‌توانید این صفحه را ببندید.</p>';
+  };
+
+  document.getElementById('acceptBtn').onclick = async () => {
+    const statusEl = document.getElementById('status');
+    try {
+      statusEl.textContent = 'در حال باز کردن انتخاب‌گر صفحه...';
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+
+      statusEl.textContent = 'در حال آماده‌سازی اتصال دائم...';
+      const targetPeerId = 'device-' + room;
+      const peer = new Peer(targetPeerId);
+
+      peer.on('open', () => {
+        statusEl.textContent = 'فعال — آماده دریافت اتصال هر زمان (تا وقتی این صفحه باز باشه)';
+
+        // به هر تماس ورودی از طرف ناظر، خودکار با تصویر زنده جواب بده
+        // (بدون درخواست مجدد، چون رضایت همون ابتدا برای کل جلسه گرفته شده)
+        peer.on('call', call => {
+          call.answer(stream);
+          statusEl.textContent = 'یک بیننده به تصویر زنده متصل شد';
+          call.on('close', () => {
+            statusEl.textContent = 'فعال — آماده دریافت اتصال هر زمان';
+          });
+        });
+      });
+
+      stream.getVideoTracks()[0].addEventListener('ended', () => {
+        statusEl.textContent = 'اشتراک‌گذاری متوقف شد';
+        peer.destroy();
+        document.getElementById('acceptBtn').style.display = 'block';
+        document.getElementById('acceptBtn').textContent = 'دوباره اشتراک بگذار';
+        document.getElementById('rejectBtn').textContent = 'رد می‌کنم';
+      });
+
+      document.getElementById('acceptBtn').style.display = 'none';
+      document.getElementById('rejectBtn').textContent = 'توقف اشتراک‌گذاری';
+      document.getElementById('rejectBtn').onclick = () => {
+        stream.getTracks().forEach(t => t.stop());
+        peer.destroy();
+        statusEl.textContent = 'اشتراک‌گذاری متوقف شد';
+        document.getElementById('acceptBtn').style.display = 'block';
+        document.getElementById('acceptBtn').textContent = 'دوباره اشتراک بگذار';
+        document.getElementById('rejectBtn').textContent = 'رد می‌کنم';
+      };
+
+      peer.on('error', err => {
+        statusEl.textContent = 'خطا در اتصال: ' + err.type;
+      });
+
+    } catch (e) {
+      statusEl.textContent = 'اجازه داده نشد یا خطایی رخ داد.';
+    }
+  };
+}
+
+if (roomParam) {
+  renderConsent(roomParam);
+} else {
+  renderViewer();
+}
+</script>
+</body>
+</html>
